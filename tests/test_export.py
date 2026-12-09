@@ -50,3 +50,30 @@ def test_export_copies_by_column_name(tmp_path):
     ).fetchone()
     check.close()
     assert row == ("(2-3)", 3544, 3, 34, 37, 0)
+
+
+def test_the_positions_ship_without_the_league_id(tmp_path):
+    """Multi-position eligibility is needed; the league id is not."""
+    source = tmp_path / "facts.db"
+    db.init_db(source)
+    conn = sqlite3.connect(source)
+    conn.execute(
+        "INSERT INTO yahoo_players (league_id, yahoo_player_id, name, positions,"
+        " player_id) VALUES ('141318', '7556', 'Test Player', 'C,LW', 42)"
+    )
+    conn.commit()
+    conn.close()
+
+    out = tmp_path / "snapshot.db"
+    cmd_export_season(
+        SimpleNamespace(
+            season="2025-26", prior="2024-25", out=str(out), db=str(source)
+        )
+    )
+
+    check = sqlite3.connect(out)
+    row = check.execute(
+        "SELECT league_id, positions, player_id FROM yahoo_players"
+    ).fetchone()
+    check.close()
+    assert row == ("league", "C,LW", 42)

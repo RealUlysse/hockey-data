@@ -143,7 +143,24 @@ def cmd_export_season(args: argparse.Namespace) -> int:
         "player_availability",
         "player_availability_history",
         "api_rosters",
+        "yahoo_players",
     )
+    # Tables copiées en projection et non en entier : la feuille de positions
+    # Yahoo est ce qui rend l'éligibilité C/LW/RW réelle, mais elle porte
+    # l'identifiant de la ligue et des colonnes de session qui n'ont rien à
+    # faire dans un instantané public.
+    projections = {
+        "yahoo_players": {
+            "league_id": "'league'",
+            "yahoo_player_id": "yahoo_player_id",
+            "name": "name",
+            "team": "team",
+            "positions": "positions",
+            "kind": "kind",
+            "status": "status",
+            "player_id": "player_id",
+        }
+    }
     conn = sqlite3.connect(f"file:{target}", uri=True)
     try:
         conn.execute("ATTACH DATABASE ? AS src", (str(source),))
@@ -161,26 +178,32 @@ def cmd_export_season(args: argparse.Namespace) -> int:
             # column since the schema was written (`goalie_games.score` was
             # appended by an ALTER on the live database) would otherwise shift
             # every value after it and silently corrupt the snapshot.
-            target_columns = [
-                row[1] for row in conn.execute(f"PRAGMA main.table_info({table})")
-            ]
-            source_columns = {
-                row[1] for row in conn.execute(f"PRAGMA src.table_info({table})")
-            }
-            columns = [name for name in target_columns if name in source_columns]
-            collist = ", ".join(columns)
+            if table in projections:
+                columns = list(projections[table])
+                collist = ", ".join(columns)
+                selectlist = ", ".join(projections[table][name] for name in columns)
+            else:
+                target_columns = [
+                    row[1] for row in conn.execute(f"PRAGMA main.table_info({table})")
+                ]
+                source_columns = {
+                    row[1] for row in conn.execute(f"PRAGMA src.table_info({table})")
+                }
+                columns = [name for name in target_columns if name in source_columns]
+                collist = ", ".join(columns)
+                selectlist = collist
             if "season" in columns:
                 placeholders = ",".join("?" * len(seasons))
                 conn.execute(
                     f"INSERT INTO main.{table} ({collist})"
-                    f" SELECT {collist} FROM src.{table}"
+                    f" SELECT {selectlist} FROM src.{table}"
                     f" WHERE season IN ({placeholders})",
                     seasons,
                 )
             else:
                 conn.execute(
                     f"INSERT INTO main.{table} ({collist})"
-                    f" SELECT {collist} FROM src.{table}"
+                    f" SELECT {selectlist} FROM src.{table}"
                 )
             copied[table] = conn.execute(
                 f"SELECT COUNT(*) FROM main.{table}"
