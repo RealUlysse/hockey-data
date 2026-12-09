@@ -157,18 +157,31 @@ def cmd_export_season(args: argparse.Namespace) -> int:
         for table in exported:
             if table not in present:
                 continue
-            columns = {
+            # Copy by column name, never by position: a table that gained a
+            # column since the schema was written (`goalie_games.score` was
+            # appended by an ALTER on the live database) would otherwise shift
+            # every value after it and silently corrupt the snapshot.
+            target_columns = [
+                row[1] for row in conn.execute(f"PRAGMA main.table_info({table})")
+            ]
+            source_columns = {
                 row[1] for row in conn.execute(f"PRAGMA src.table_info({table})")
             }
+            columns = [name for name in target_columns if name in source_columns]
+            collist = ", ".join(columns)
             if "season" in columns:
                 placeholders = ",".join("?" * len(seasons))
                 conn.execute(
-                    f"INSERT INTO main.{table} SELECT * FROM src.{table}"
+                    f"INSERT INTO main.{table} ({collist})"
+                    f" SELECT {collist} FROM src.{table}"
                     f" WHERE season IN ({placeholders})",
                     seasons,
                 )
             else:
-                conn.execute(f"INSERT INTO main.{table} SELECT * FROM src.{table}")
+                conn.execute(
+                    f"INSERT INTO main.{table} ({collist})"
+                    f" SELECT {collist} FROM src.{table}"
+                )
             copied[table] = conn.execute(
                 f"SELECT COUNT(*) FROM main.{table}"
             ).fetchone()[0]
