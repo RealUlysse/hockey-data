@@ -6,6 +6,8 @@ build-backend = "hatchling.build"
 name = "hockey-data"
 version = "0.1.0"
 description = "NHL data ingestion for the bot league (games, rosters, injuries, positions)"
+readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.10"
 dependencies = [
     "playwright>=1.45.0",
@@ -16,8 +18,15 @@ dependencies = [
     "rich>=13.7.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/RealUlysse/hockey-data"
+Issues = "https://github.com/RealUlysse/hockey-data/issues"
+
 [project.scripts]
 hockey-data = "hockey_data.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/hockey_data"]
