@@ -294,6 +294,10 @@ UPSERT_KEYS: dict[str, tuple[str, ...]] = {
     "api_skater_games": ("nhl_game_id", "nhl_player_id"),
     "api_goalie_games": ("nhl_game_id", "nhl_player_id"),
     "api_rosters": ("season", "team", "nhl_player_id"),
+    # Les présences et les splits de force ont été déplacés ici : leurs clés
+    # d'upsert doivent suivre, sinon `shifts` échoue sur chaque match.
+    "shift_games": ("nhl_game_id",),
+    "player_game_toi": ("nhl_game_id", "nhl_player_id"),
 }
 
 def facts_tables() -> set[str]:

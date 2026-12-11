@@ -26,3 +26,10 @@ def test_prune_drops_only_foreign_tables():
 def test_facts_tables_are_upsertable():
     for table in ("players", "skater_games", "yahoo_players", "nhl_player_map"):
         assert table in db.UPSERT_KEYS
+
+
+def test_shift_tables_are_upsertable():
+    # Moving the shift tables into the facts package without their upsert keys
+    # made `shifts` fail on every game.
+    assert "shift_games" in db.UPSERT_KEYS
+    assert "player_game_toi" in db.UPSERT_KEYS
