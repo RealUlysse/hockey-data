@@ -38,3 +38,10 @@ def test_a_filled_cached_boxscore_is_kept(tmp_path, monkeypatch):
 def test_an_uncached_game_is_not_flagged(tmp_path, monkeypatch):
     monkeypatch.setattr(ingest, "API_CACHE", tmp_path)
     assert ingest.cached_boxscore_is_empty("333") is False
+
+
+def test_ingest_module_exposes_the_date_helper():
+    """`ingest_api_season` uses `date.today()`; it broke once with a NameError."""
+    from datetime import date
+
+    assert ingest.date is date
