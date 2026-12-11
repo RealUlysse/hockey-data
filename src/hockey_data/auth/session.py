@@ -27,8 +27,30 @@ def load_yahoo_cookies() -> list[dict]:
 
 
 def yahoo_cookie_jar() -> dict[str, str]:
-    """Return a simple name -> value mapping usable by curl_cffi/httpx."""
+    """Return a simple name -> value mapping usable by curl_cffi/httpx.
+
+    Flattening by name loses domain scoping: Yahoo sets `SPTB` once per fantasy
+    domain, and the one for `hockey.fantasysports.yahoo.com` is what
+    authenticates. Prefer :func:`yahoo_cookie_bag` for real requests.
+    """
     return {c["name"]: c["value"] for c in load_yahoo_cookies() if c.get("value")}
+
+
+def yahoo_cookie_bag():
+    """Cookies with their domain, so duplicates survive."""
+    from curl_cffi.requests import Cookies
+
+    bag = Cookies()
+    for cookie in load_yahoo_cookies():
+        if not cookie.get("value"):
+            continue
+        bag.set(
+            cookie["name"],
+            cookie["value"],
+            domain=cookie.get("domain") or "",
+            path=cookie.get("path") or "/",
+        )
+    return bag
 
 
 def yahoo_request(url: str, **kwargs):
@@ -40,13 +62,14 @@ def yahoo_request(url: str, **kwargs):
     jar = yahoo_cookie_jar()
     if not jar:
         raise RuntimeError("No Yahoo cookies saved. Run `hockey-data auth-status` first.")
+    bag = yahoo_cookie_bag()
 
     try:
         from curl_cffi import requests as curl_requests
 
         return curl_requests.get(
             url,
-            cookies=jar,
+            cookies=bag,
             impersonate="chrome120",
             timeout=kwargs.pop("timeout", 30),
             **kwargs,
@@ -55,7 +78,7 @@ def yahoo_request(url: str, **kwargs):
         import httpx
 
         client = httpx.Client(
-            cookies=jar,
+            cookies=bag,
             headers={
                 "User-Agent": (
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
