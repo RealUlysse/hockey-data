@@ -32,6 +32,30 @@ def _get_cached(kind: str, key: str, url: str, refresh: bool = False) -> Any:
     return payload
 
 
+def cached_boxscore_is_empty(nhl_game_id: str) -> bool:
+    """Un boxscore mis en cache avant le match restera vide pour toujours.
+
+    Le cache est écrit au premier appel : si le match n'était pas encore joué,
+    on y a stocké une réponse vide, et `refresh=False` la resservira
+    indéfiniment. C'est ce qui a laissé trois jours de matchs non promus.
+    """
+    path = _cache_path("boxscore", str(nhl_game_id))
+    if not path.exists():
+        return False
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except (OSError, ValueError):
+        return True
+    stats = payload.get("playerByGameStats") or {}
+    return not any(
+        section.get(group)
+        for section in stats.values()
+        if isinstance(section, dict)
+        for group in ("forwards", "defense", "goalies")
+    )
+
+
 def fetch_boxscore(nhl_game_id: str, refresh: bool = False) -> dict:
     return _get_cached(
         "boxscore",
@@ -201,28 +225,35 @@ def ingest_api_season(
     from concurrent.futures import ThreadPoolExecutor
 
     games = conn.execute(
-        "SELECT nhl_game_id FROM games WHERE season = ? AND game_type = 2 "
+        "SELECT nhl_game_id, game_date FROM games WHERE season = ? AND game_type = 2 "
         "AND nhl_game_id IS NOT NULL ORDER BY game_date",
         (season,),
     ).fetchall()
-    ids = [str(row["nhl_game_id"]) for row in games]
+    today = date.today().isoformat()
+    entries = [(str(row["nhl_game_id"]), str(row["game_date"] or "")) for row in games]
     if limit:
-        ids = ids[:limit]
+        entries = entries[:limit]
     counts = {"ok": 0, "failed": 0}
 
-    def work(nhl_game_id: str):
+    def work(entry):
+        nhl_game_id, game_date = entry
+        # A game that has been played but whose cached boxscore is empty must be
+        # fetched again, or the score never lands.
+        force = refresh or (
+            game_date and game_date <= today and cached_boxscore_is_empty(nhl_game_id)
+        )
         try:
             return (
                 nhl_game_id,
-                fetch_boxscore(nhl_game_id, refresh=refresh),
-                fetch_play_by_play(nhl_game_id, refresh=refresh),
+                fetch_boxscore(nhl_game_id, refresh=force),
+                fetch_play_by_play(nhl_game_id, refresh=force),
                 None,
             )
         except Exception as error:  # network failures are reported per game
             return nhl_game_id, None, None, error
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        for nhl_game_id, boxscore, pbp, error in pool.map(work, ids):
+        for nhl_game_id, boxscore, pbp, error in pool.map(work, entries):
             if error is not None:
                 counts["failed"] += 1
                 continue
