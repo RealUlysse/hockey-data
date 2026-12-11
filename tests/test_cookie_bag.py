@@ -14,7 +14,8 @@ def test_duplicate_names_survive_with_their_domain(monkeypatch):
         ],
     )
     bag = session.yahoo_cookie_bag()
-    values = {(c.name, c.domain, c.value) for c in bag}
+    # `Cookies` est un Mapping nom -> valeur(s) : les vrais cookies sont dans .jar.
+    values = {(c.name, c.domain, c.value) for c in bag.jar}
     assert ("SPTB", ".hockey.fantasysports.yahoo.com", "hockey") in values
     assert ("SPTB", ".pub-api-rw.fantasysports.yahoo.com", "rw") in values
     # Le dictionnaire plat, lui, n'en garde qu'un.
@@ -27,4 +28,4 @@ def test_empty_values_are_dropped(monkeypatch):
         "load_yahoo_cookies",
         lambda: [{"name": "A3", "value": "", "domain": ".yahoo.com"}],
     )
-    assert len(list(session.yahoo_cookie_bag())) == 0
+    assert len(list(session.yahoo_cookie_bag().jar)) == 0
